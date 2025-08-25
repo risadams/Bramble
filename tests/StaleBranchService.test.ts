@@ -31,7 +31,10 @@ describe('StaleBranchService', () => {
   });
 
   describe('analyzeStaleBranches', () => {
-    it.skip('should identify stale branches correctly', async () => {
+    it('should identify stale branches correctly', async () => {
+      // Reset mocks explicitly
+      jest.clearAllMocks();
+      
       const config: StaleBranchConfig = {
         staleDaysThreshold: 30,
         veryStaleThreshold: 90,
@@ -42,69 +45,67 @@ describe('StaleBranchService', () => {
         minimumCommits: 1
       };
 
-      // Mock branch list - first call for getAllBranches, second for tracking
+      // Mock branch list - first call for getAllBranches
       mockGit.branch
         .mockResolvedValueOnce({
           all: ['feature/old-feature', 'bugfix/recent-fix'],
           current: 'main'
-        })
-        .mockResolvedValueOnce({
-          all: ['remotes/origin/feature/old-feature']
-        });
+        } as any);
 
-      // Mock log for each branch analysis
+      // Mock log for each branch analysis - provide different dates for each branch
       const oldDate = new Date();
       oldDate.setDate(oldDate.getDate() - 60); // 60 days old - should be stale
       
       const recentDate = new Date();
       recentDate.setDate(recentDate.getDate() - 5); // 5 days old - should not be stale
 
-      // First branch analysis: feature/old-feature (should be stale)
-      mockGit.log
-        .mockResolvedValueOnce({
-          latest: {
-            hash: 'abc123',
-            date: oldDate.toISOString(),
-            author_name: 'John Doe'
-          },
-          all: [{ hash: 'abc123' }, { hash: 'def456' }]
-        })
-        .mockResolvedValueOnce({
-          latest: {
-            hash: 'abc123',
-            date: oldDate.toISOString(),
-            author_name: 'John Doe'
-          },
-          all: [{ hash: 'abc123' }, { hash: 'def456' }]
-        })
-        // Second branch analysis: bugfix/recent-fix (should not be stale)
-        .mockResolvedValueOnce({
-          latest: {
-            hash: 'xyz789',
-            date: recentDate.toISOString(),
-            author_name: 'Jane Smith'
-          },
-          all: [{ hash: 'xyz789' }]
-        })
-        .mockResolvedValueOnce({
-          latest: {
-            hash: 'xyz789',
-            date: recentDate.toISOString(),
-            author_name: 'Jane Smith'
-          },
-          all: [{ hash: 'xyz789' }]
-        });
+      // Mock log responses for branch analysis - one for each branch
+      // Use mockResolvedValue to ensure mocks persist for all calls
+      let callCount = 0;
+      mockGit.log.mockImplementation(() => {
+        callCount++;
+        if (callCount === 1) {
+          // First branch: feature/old-feature (stale)
+          return Promise.resolve({
+            latest: {
+              hash: 'abc123',
+              date: oldDate.toISOString(),
+              author_name: 'John Doe'
+            },
+            all: [{ hash: 'abc123' }, { hash: 'def456' }]
+          });
+        } else if (callCount === 2) {
+          // Second branch: bugfix/recent-fix (not stale)
+          return Promise.resolve({
+            latest: {
+              hash: 'xyz789', 
+              date: recentDate.toISOString(),
+              author_name: 'Jane Doe'
+            },
+            all: [{ hash: 'xyz789' }]
+          });
+        } else {
+          return Promise.resolve({
+            latest: null,
+            all: []
+          });
+        }
+      });
 
-      // Mock status and remote branches
+      // Mock other git calls - need enough for each branch (2 branches)
       mockGit.status.mockResolvedValue({ files: [] });
-      mockGit.raw.mockResolvedValue('1\t0');
+      mockGit.raw
+        .mockResolvedValueOnce('1\t0') // tracking for old branch
+        .mockResolvedValueOnce('1\t0'); // tracking for recent branch
 
       const result = await service.analyzeStaleBranches(config);
 
       expect(result.staleBranches).toHaveLength(1);
       expect(result.staleBranches[0]?.name).toBe('feature/old-feature');
       expect(result.staleBranches[0]?.daysSinceActivity).toBeGreaterThan(30);
-      expect(result.riskSummary.low).toBeGreaterThan(0);
+      expect(result.riskSummary.low).toBe(0);
+      expect(result.riskSummary.medium).toBe(1); // One medium-risk stale branch (60 days, < veryStaleThreshold of 90)
+      expect(result.riskSummary.high).toBe(0);
     });
 
     it('should exclude protected branches from stale analysis', async () => {

@@ -5,6 +5,43 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2025-08-25
+
+### Added
+
+- **🖥️ Cross-Platform Terminal Compatibility**: Enhanced support for Windows, WSL, and macOS
+  - Smart terminal detection for PowerShell, Command Prompt, Windows Terminal, and modern terminals
+  - Automatic WSL detection with proper Unicode support
+  - Platform-specific emoji and Unicode character handling
+  - ASCII fallbacks for incompatible terminals
+  - Manual override via `BRAMBLE_ASCII=true` environment variable
+
+- **🔧 Terminal Debug Command**: New `bramble debug-terminal` command
+  - Platform and terminal compatibility information
+  - Character set and emoji rendering tests
+  - Environment variable diagnostics
+  - Troubleshooting tips and recommendations
+
+- **🎨 Improved TUI Rendering**: Fixed display issues across platforms
+  - Consistent emoji and Unicode character rendering
+  - Safe fallbacks for problematic terminal environments
+  - Normalized path display across operating systems
+  - Enhanced visual compatibility for various terminal types
+
+### Fixed
+
+- **TUI Display Issues**: Resolved garbled text and overlapping characters
+  - Fixed "IntegoationeManagement" and "IPerfoamanceMAnalysis" rendering errors
+  - Improved emoji rendering in Windows PowerShell and legacy terminals
+  - Better handling of Unicode characters in different terminal environments
+
+### Improved
+
+- **Path Handling**: Cross-platform path normalization and display
+- **Terminal Detection**: More robust detection of terminal capabilities
+- **Character Set Selection**: Intelligent Unicode vs ASCII mode selection
+- **Visual Consistency**: Uniform appearance across Windows, WSL, macOS, and Linux
+
 ## [1.3.0] - 2025-08-20
 
 ### Added

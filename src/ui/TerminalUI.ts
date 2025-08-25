@@ -8,7 +8,11 @@ import {
   BranchListView, 
   StatisticsView, 
   ActivityView,
-  VisualizationsView
+  VisualizationsView,
+  BranchComparisonView,
+  StaleBranchView,
+  PerformanceView,
+  IntegrationsView
 } from './UIViews.js';
 
 export class TerminalUI {
@@ -29,6 +33,10 @@ export class TerminalUI {
     this.views.set(ViewType.STATISTICS, new StatisticsView());
     this.views.set(ViewType.ACTIVITY, new ActivityView());
     this.views.set(ViewType.VISUALIZATIONS, new VisualizationsView());
+    this.views.set(ViewType.COMPARISON, new BranchComparisonView());
+    this.views.set(ViewType.STALE_BRANCHES, new StaleBranchView());
+    this.views.set(ViewType.PERFORMANCE, new PerformanceView());
+    this.views.set(ViewType.INTEGRATIONS, new IntegrationsView());
   }
 
   public async start(analysisResult: AnalysisResult): Promise<void> {
@@ -65,7 +73,7 @@ export class TerminalUI {
       left: 0,
       width: '100%',
       height: 3,
-      content: ` 🌿 Bramble - ${analysisResult.repository.path}`,
+      content: ` ${TerminalCompat.safeTitle('🌿', `Bramble - ${TerminalCompat.normalizePath(analysisResult.repository.path)}`, `Bramble - ${TerminalCompat.normalizePath(analysisResult.repository.path)}`)}`,
       style: {
         bg: 'blue',
         fg: 'white',
@@ -132,9 +140,13 @@ export class TerminalUI {
     const views = [
       { key: 'o', name: 'Overview', type: ViewType.OVERVIEW },
       { key: 'b', name: 'Branches', type: ViewType.BRANCH_LIST },
-      { key: 's', name: 'Statistics', type: ViewType.STATISTICS },
+      { key: 's', name: 'Stats', type: ViewType.STATISTICS },
       { key: 'a', name: 'Activity', type: ViewType.ACTIVITY },
-      { key: 'v', name: 'Visualizations', type: ViewType.VISUALIZATIONS }
+      { key: 'v', name: 'Viz', type: ViewType.VISUALIZATIONS },
+      { key: 'c', name: 'Compare', type: ViewType.COMPARISON },
+      { key: 'x', name: 'Stale', type: ViewType.STALE_BRANCHES },
+      { key: 'p', name: 'Perf', type: ViewType.PERFORMANCE },
+      { key: 'i', name: 'Integrations', type: ViewType.INTEGRATIONS }
     ];
 
     return ' ' + views.map(view => {
@@ -144,13 +156,21 @@ export class TerminalUI {
   }
 
   private getFooterContent(): string {
-    const baseControls = 'q/Esc: Quit | o: Overview | b: Branches | s: Statistics | a: Activity | v: Visualizations';
+    const baseControls = 'q/Esc: Quit | o: Overview | b: Branches | s: Stats | a: Activity | v: Viz | c: Compare | x: Stale | p: Perf | i: Integrations';
     
     switch (this.currentView) {
       case ViewType.BRANCH_LIST:
         return ` ${baseControls} | ↑/↓: Navigate | t: Sort | f: Filter | PgUp/PgDn: Page`;
       case ViewType.VISUALIZATIONS:
         return ` ${baseControls} | t: Tree | h: Heatmap | r: Relationships | d: Dashboard`;
+      case ViewType.COMPARISON:
+        return ` ${baseControls} | s: Select Source | t: Select Target | c: Compare`;
+      case ViewType.STALE_BRANCHES:
+        return ` ${baseControls} | t: Sort | d: Set Days | a: Analyze`;
+      case ViewType.PERFORMANCE:
+        return ` ${baseControls} | o: Overview | p: Operations | b: Bottlenecks | s: Suggestions`;
+      case ViewType.INTEGRATIONS:
+        return ` ${baseControls} | s: Status | f: Features | u: Setup`;
       default:
         return ` ${baseControls}`;
     }
@@ -185,6 +205,22 @@ export class TerminalUI {
 
     this.screen.key(['v'], () => {
       this.switchView(ViewType.VISUALIZATIONS, analysisResult);
+    });
+
+    this.screen.key(['c'], () => {
+      this.switchView(ViewType.COMPARISON, analysisResult);
+    });
+
+    this.screen.key(['x'], () => {
+      this.switchView(ViewType.STALE_BRANCHES, analysisResult);
+    });
+
+    this.screen.key(['p'], () => {
+      this.switchView(ViewType.PERFORMANCE, analysisResult);
+    });
+
+    this.screen.key(['i'], () => {
+      this.switchView(ViewType.INTEGRATIONS, analysisResult);
     });
 
     // Handle view-specific key events first

@@ -87,7 +87,7 @@ export class BranchComparisonService {
   private async getCommonAncestor(source: string, target: string): Promise<string> {
     try {
       const result = await this.git.raw(['merge-base', source, target]);
-      return result.trim();
+      return result?.trim() || '';
     } catch (error) {
       console.warn('Failed to find common ancestor:', error);
       return '';
@@ -244,7 +244,7 @@ export class BranchComparisonService {
 
       const diffResult = await this.git.raw(diffArgs);
       
-      if (!diffResult.trim()) {
+      if (!diffResult || !diffResult.trim()) {
         return [];
       }
 
@@ -320,7 +320,7 @@ export class BranchComparisonService {
   private async analyzeConflicts(source: string, target: string): Promise<ConflictAnalysis> {
     try {
       // Simulate merge to detect conflicts
-      const currentBranch = await this.git.branch(['-v']);
+      const currentBranch = await this.git.branch();
       const tempBranch = `bramble-temp-${Date.now()}`;
 
       try {

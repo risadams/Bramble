@@ -10,7 +10,11 @@ export enum ViewType {
   BRANCH_DETAIL = 'branch_detail',
   STATISTICS = 'statistics',
   ACTIVITY = 'activity',
-  VISUALIZATIONS = 'visualizations'
+  VISUALIZATIONS = 'visualizations',
+  COMPARISON = 'comparison',
+  STALE_BRANCHES = 'stale_branches',
+  PERFORMANCE = 'performance',
+  INTEGRATIONS = 'integrations'
 }
 
 export interface UIView {
@@ -30,10 +34,12 @@ export class OverviewView implements UIView {
   }
 
   private generateOverviewContent(data: AnalysisResult): string {
+    const title = TerminalCompat.safeTitle('📊', 'Repository Overview', '[OVERVIEW]');
+    
     return `
-📊 Repository Overview
+${title}
 =====================
-Path: ${data.repository.path}
+Path: ${TerminalCompat.normalizePath(data.repository.path)}
 Default Branch: ${data.repository.defaultBranch}
 Total Branches: ${data.repository.totalBranches}
 - Local Branches: ${data.repository.localBranches}
@@ -258,8 +264,10 @@ export class StatisticsView implements UIView {
   }
 
   private generateStatisticsContent(data: AnalysisResult): string {
+    const title = TerminalCompat.safeTitle('📊', 'Detailed Statistics', '[STATS]');
+    
     return `
-📊 Detailed Statistics
+${title}
 =====================
 
 Repository Health:
@@ -404,5 +412,368 @@ Controls: t: Tree | h: Heatmap | r: Relationships | d: Dashboard
       default:
         return header + 'Unknown visualization type';
     }
+  }
+}
+
+export class BranchComparisonView implements UIView {
+  private sourceBranch = 'main';
+  private targetBranch = '';
+  private comparisonResult: any = null;
+
+  render(container: blessed.Widgets.BoxElement, data: AnalysisResult): void {
+    const content = this.generateComparisonContent(data);
+    container.setContent(content);
+  }
+
+  handleKeypress(key: string, data: AnalysisResult): boolean {
+    switch (key) {
+      case 's':
+        // TODO: Implement source branch selection
+        return true;
+      case 't':
+        // TODO: Implement target branch selection
+        return true;
+      case 'c':
+        // TODO: Implement comparison execution
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private generateComparisonContent(data: AnalysisResult): string {
+    return `
+🔍 Branch Comparison
+==================
+
+Controls: s: Select Source | t: Select Target | c: Compare | Enter: View Details
+
+Source Branch: ${this.sourceBranch || 'Not selected'}
+Target Branch: ${this.targetBranch || 'Not selected'}
+
+Available Branches:
+${data.branches.slice(0, 10).map((branch, index) => 
+  `${(index + 1).toString().padStart(2)}. ${branch.name}`
+).join('\n')}
+
+${this.comparisonResult ? `
+Comparison Results:
+==================
+Files changed: ${this.comparisonResult.summary?.totalFiles || 0}
+Lines added: +${this.comparisonResult.summary?.totalAdditions || 0}
+Lines deleted: -${this.comparisonResult.summary?.totalDeletions || 0}
+Conflicts: ${this.comparisonResult.conflicts?.hasConflicts ? 'Yes' : 'No'}
+
+` : 'Select source and target branches, then press "c" to compare'}
+
+Note: Full comparison functionality requires CLI command:
+$ bramble compare <source> <target>
+    `;
+  }
+}
+
+export class StaleBranchView implements UIView {
+  private staleDays = 30;
+  private sortBy: 'age' | 'name' | 'risk' = 'age';
+  private staleBranches: any[] = [];
+
+  render(container: blessed.Widgets.BoxElement, data: AnalysisResult): void {
+    const content = this.generateStaleBranchContent(data);
+    container.setContent(content);
+  }
+
+  handleKeypress(key: string, data: AnalysisResult): boolean {
+    switch (key) {
+      case 't':
+        this.cycleSortOrder();
+        return true;
+      case 'd':
+        // TODO: Implement days threshold selection
+        return true;
+      case 'a':
+        // TODO: Implement analysis
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private cycleSortOrder(): void {
+    const orders: Array<typeof this.sortBy> = ['age', 'name', 'risk'];
+    const currentIndex = orders.indexOf(this.sortBy);
+    const nextIndex = (currentIndex + 1) % orders.length;
+    this.sortBy = orders[nextIndex] || 'age';
+  }
+
+  private generateStaleBranchContent(data: AnalysisResult): string {
+    // Simple stale branch detection based on last activity
+    const staleCutoff = new Date(Date.now() - (this.staleDays * 24 * 60 * 60 * 1000));
+    const staleBranches = data.branches.filter(branch => 
+      branch.lastActivity < staleCutoff && 
+      !['main', 'master', 'develop', 'dev'].includes(branch.name)
+    );
+
+    return `
+🧹 Stale Branch Management
+=========================
+
+Controls: t: Sort (${this.sortBy}) | d: Set Days | a: Analyze | Enter: View Details
+
+Stale Threshold: ${this.staleDays} days
+Total Branches: ${data.branches.length}
+Stale Branches: ${staleBranches.length}
+
+${staleBranches.length > 0 ? `
+Stale Branches:
+===============
+${'Branch Name'.padEnd(25)} ${'Age (days)'.padEnd(12)} ${'Last Author'.padEnd(15)} ${'Risk'}
+${'-'.repeat(70)}
+${staleBranches.slice(0, 15).map(branch => {
+  const age = Math.floor((Date.now() - branch.lastActivity.getTime()) / (1000 * 60 * 60 * 24));
+  const author = (branch.lastCommitAuthor || 'Unknown').length > 14 ? 
+                 (branch.lastCommitAuthor || 'Unknown').substring(0, 11) + '...' : 
+                 (branch.lastCommitAuthor || 'Unknown');
+  const name = branch.name.length > 24 ? branch.name.substring(0, 21) + '...' : branch.name;
+  const risk = age > 90 ? 'HIGH' : age > 60 ? 'MED' : 'LOW';
+  
+  return `${name.padEnd(25)} ${age.toString().padEnd(12)} ${author.padEnd(15)} ${risk}`;
+}).join('\n')}
+
+${staleBranches.length > 15 ? `\n... and ${staleBranches.length - 15} more stale branches` : ''}
+` : 'No stale branches found! 🎉'}
+
+Note: Use CLI for full stale branch management:
+$ bramble stale analyze --days ${this.staleDays}
+$ bramble stale cleanup --dry-run
+    `;
+  }
+}
+
+export class PerformanceView implements UIView {
+  private currentMetric: 'overview' | 'operations' | 'bottlenecks' | 'suggestions' = 'overview';
+
+  render(container: blessed.Widgets.BoxElement, data: AnalysisResult): void {
+    const content = this.generatePerformanceContent(data);
+    container.setContent(content);
+  }
+
+  handleKeypress(key: string, data: AnalysisResult): boolean {
+    switch (key) {
+      case 'o':
+        this.currentMetric = 'overview';
+        return true;
+      case 'p':
+        this.currentMetric = 'operations';
+        return true;
+      case 'b':
+        this.currentMetric = 'bottlenecks';
+        return true;
+      case 's':
+        this.currentMetric = 'suggestions';
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private generatePerformanceContent(data: AnalysisResult): string {
+    // Basic performance metrics based on available data
+    const totalBranches = data.branches.length;
+    const totalCommits = data.statistics.totalCommits;
+    const avgCommitsPerBranch = data.statistics.averageCommitsPerBranch;
+    
+    // Estimate performance score based on repository characteristics
+    let score = 100;
+    if (totalBranches > 100) score -= 20;
+    if (totalBranches > 200) score -= 20;
+    if (avgCommitsPerBranch > 50) score -= 10;
+    if (data.repository.staleBranches > totalBranches * 0.3) score -= 15;
+    
+    const category = score >= 80 ? 'Excellent' : score >= 60 ? 'Good' : score >= 40 ? 'Fair' : 'Poor';
+
+    const title = TerminalCompat.safeTitle('⚡', `Performance Analysis (${this.currentMetric.toUpperCase()})`, '[PERF]');
+
+    return `
+${title}
+===========================
+
+Controls: o: Overview | p: Operations | b: Bottlenecks | s: Suggestions
+
+${this.currentMetric === 'overview' ? `
+Performance Score: ${score}/100 (${category})
+
+Repository Metrics:
+- Total Branches: ${totalBranches}
+- Total Commits: ${totalCommits}
+- Avg Commits/Branch: ${avgCommitsPerBranch.toFixed(1)}
+- Stale Branches: ${data.repository.staleBranches}
+
+System Impact:
+- Memory Usage: ${totalBranches < 100 ? 'Low' : totalBranches < 200 ? 'Medium' : 'High'}
+- Fetch Performance: ${data.repository.staleBranches < totalBranches * 0.2 ? 'Good' : 'Could be improved'}
+- UI Responsiveness: ${totalBranches < 50 ? 'Excellent' : totalBranches < 150 ? 'Good' : 'Slow'}
+` : ''}
+
+${this.currentMetric === 'operations' ? `
+Repository Operations:
+- Branch enumeration: ${totalBranches < 100 ? 'Fast' : 'Slow'}
+- Commit analysis: ${avgCommitsPerBranch < 30 ? 'Fast' : 'Slow'}
+- Conflict detection: ${data.repository.conflictedBranches < 5 ? 'Minimal' : 'Heavy'}
+- Remote sync: ${data.repository.remoteBranches < 50 ? 'Fast' : 'Slow'}
+
+Estimated Timings:
+- Full analysis: ${Math.max(5, Math.floor(totalBranches / 10))} seconds
+- Quick scan: ${Math.max(1, Math.floor(totalBranches / 50))} seconds
+- Export operations: ${Math.max(2, Math.floor(totalBranches / 20))} seconds
+` : ''}
+
+${this.currentMetric === 'bottlenecks' ? `
+Performance Bottlenecks:
+${totalBranches > 200 ? '• Too many branches (impacts UI performance)' : ''}
+${data.repository.staleBranches > totalBranches * 0.3 ? '• High number of stale branches (impacts fetch time)' : ''}
+${avgCommitsPerBranch > 100 ? '• Large branches (heavy commit analysis)' : ''}
+${data.repository.conflictedBranches > 10 ? '• Many conflicted branches (expensive conflict checks)' : ''}
+
+${totalBranches <= 50 && data.repository.staleBranches < 10 ? 'No significant bottlenecks detected! 🎉' : ''}
+` : ''}
+
+${this.currentMetric === 'suggestions' ? `
+Optimization Suggestions:
+${data.repository.staleBranches > 5 ? '• Clean up stale branches to improve fetch performance' : ''}
+${totalBranches > 100 ? '• Consider using --max-branches to limit analysis scope' : ''}
+${avgCommitsPerBranch > 50 ? '• Use --fast mode for quicker analysis' : ''}
+${data.repository.conflictedBranches > 5 ? '• Resolve branch conflicts to improve analysis speed' : ''}
+
+Git Configuration:
+• Enable git config core.preloadindex true
+• Set git config gc.auto 1000 for automatic cleanup
+• Use git config pack.threads 0 for parallel packing
+
+${score > 80 ? 'Repository is well optimized! 🚀' : ''}
+` : ''}
+
+Note: Run detailed performance analysis with:
+$ bramble performance analyze --verbose
+$ bramble performance optimize
+    `;
+  }
+}
+
+export class IntegrationsView implements UIView {
+  private currentSection: 'status' | 'features' | 'setup' = 'status';
+
+  render(container: blessed.Widgets.BoxElement, data: AnalysisResult): void {
+    const content = this.generateIntegrationsContent(data);
+    container.setContent(content);
+  }
+
+  handleKeypress(key: string, data: AnalysisResult): boolean {
+    switch (key) {
+      case 's':
+        this.currentSection = 'status';
+        return true;
+      case 'f':
+        this.currentSection = 'features';
+        return true;
+      case 'u':
+        this.currentSection = 'setup';
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  private generateIntegrationsContent(data: AnalysisResult): string {
+    // Try to detect hosting provider from repository path
+    const repoPath = TerminalCompat.normalizePath(data.repository.path);
+    const isGitHub = repoPath.includes('github.com') || repoPath.includes('GitHub');
+    const isGitLab = repoPath.includes('gitlab.com') || repoPath.includes('GitLab');
+    const hasIntegration = isGitHub || isGitLab;
+
+    const title = TerminalCompat.safeTitle('🔗', `Integration Management (${this.currentSection.toUpperCase()})`, '[INTEG]');
+
+    return `
+${title}
+==========================
+
+Controls: s: Status | f: Features | u: Setup
+
+${this.currentSection === 'status' ? `
+Integration Status:
+${hasIntegration ? `
+${TerminalCompat.safeEmoji('✅', '[OK]')} Repository integration detected
+Provider: ${isGitHub ? 'GitHub' : isGitLab ? 'GitLab' : 'Unknown'}
+Repository: ${repoPath}
+
+Connectivity: Unknown (test via CLI)
+Features: Auto-detected based on provider
+API Access: Requires testing
+` : `
+${TerminalCompat.safeEmoji('⚠️', '[WARN]')} No integration detected
+Repository: ${repoPath}
+Provider: Local/Unknown
+
+The repository doesn't appear to be hosted on
+a supported platform (GitHub, GitLab).
+`}
+` : ''}
+
+${this.currentSection === 'features' ? `
+Available Integration Features:
+
+Repository Detection:
+${hasIntegration ? TerminalCompat.safeEmoji('✅', '[YES]') : TerminalCompat.safeEmoji('❌', '[NO]')} Automatic provider detection
+${hasIntegration ? TerminalCompat.safeEmoji('✅', '[YES]') : TerminalCompat.safeEmoji('❌', '[NO]')} Repository metadata extraction
+
+Pull Request Integration:
+${hasIntegration ? TerminalCompat.safeEmoji('✅', '[YES]') : TerminalCompat.safeEmoji('❌', '[NO]')} PR enumeration and analysis
+${hasIntegration ? TerminalCompat.safeEmoji('✅', '[YES]') : TerminalCompat.safeEmoji('❌', '[NO]')} Branch-to-PR mapping
+${hasIntegration ? TerminalCompat.safeEmoji('✅', '[YES]') : TerminalCompat.safeEmoji('❌', '[NO]')} PR status tracking
+
+Planned Features:
+⚪ Issue tracking integration
+⚪ CI/CD pipeline status
+⚪ Release management
+⚪ Webhook notifications
+⚪ Team collaboration metrics
+
+${hasIntegration ? 'All features available for your repository type!' : 'Host on GitHub/GitLab to unlock features.'}
+` : ''}
+
+${this.currentSection === 'setup' ? `
+Integration Setup:
+
+Current Status: ${hasIntegration ? 'Configured' : 'Not configured'}
+
+${hasIntegration ? `
+Your repository is already configured for integration!
+
+To test connectivity:
+1. Ensure you have appropriate API access
+2. Check your internet connection
+3. Verify repository permissions
+` : `
+To enable integration:
+1. Host repository on GitHub or GitLab
+2. Set up remote origin pointing to hosted repo
+3. Ensure you have repository access permissions
+
+Example setup:
+git remote add origin https://github.com/user/repo.git
+git push -u origin main
+`}
+
+Troubleshooting:
+• Check repository remotes: git remote -v
+• Verify API rate limits
+• Ensure proper authentication
+• Test network connectivity
+` : ''}
+
+Note: Use CLI for full integration management:
+$ bramble integration status
+$ bramble integration test
+$ bramble integration setup
+    `;
   }
 }
